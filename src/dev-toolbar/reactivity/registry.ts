@@ -1,4 +1,4 @@
-import { DEV } from 'solid-js';
+import { DEV, untrack } from 'solid-js';
 import { listenToDevHooks } from '../dev-hooks.js';
 
 // Flag bits used by @solidjs/signals. They are internal to the runtime, so the
@@ -186,10 +186,12 @@ export function startReactivityTracking(): () => void {
  */
 function recordUpdates(): void {
   if (tracked.size > STATS_LIMIT) return;
-  for (const ref of tracked) {
-    const node = ref.deref();
-    if (node) statsOf(node);
-  }
+  untrack(() => {
+    for (const ref of tracked) {
+      const node = ref.deref();
+      if (node) statsOf(node);
+    }
+  });
 }
 
 /** Drops one watcher. Stops listening once nothing watches any more. */
@@ -420,6 +422,15 @@ export interface SnapshotOptions {
  */
 export function snapshotReactivityGraph(options?: SnapshotOptions): ReactiveGraph {
   if (!isReactivityAvailable()) return EMPTY_GRAPH;
+  // A store registers its proxy in `owner._signals` and through `onGraph`, so
+  // the walk reads `_flags`, `_time` and the other node fields through that
+  // proxy. In a strict-read scope of the app, such as an effect callback, the
+  // runtime would report each read as the app's `STRICT_READ_UNTRACKED`.
+  // `untrack` closes that scope for the walk.
+  return untrack(() => readGraph(options));
+}
+
+function readGraph(options?: SnapshotOptions): ReactiveGraph {
   const includeDisposed = options?.includeDisposed ?? false;
 
   const queue: RawNode[] = [];

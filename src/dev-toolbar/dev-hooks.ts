@@ -1,4 +1,4 @@
-import { DEV } from 'solid-js';
+import { DEV, untrack } from 'solid-js';
 
 /** The dev hooks of solid-js the toolbar uses. */
 export interface DevHooksSlot {
@@ -37,17 +37,25 @@ export function createDevHooksHub(slot: DevHooksSlot): DevHooksHub {
       onUpdate: slot.onUpdate,
     };
     original = found;
+    // The hooks run inside the app, often in a component body, so the
+    // listeners read untracked: what they read is not the app's doing.
     slot.onOwner = (owner) => {
       found.onOwner?.(owner);
-      for (const listener of listeners) listener.onOwner?.(owner);
+      untrack(() => {
+        for (const listener of listeners) listener.onOwner?.(owner);
+      });
     };
     slot.onGraph = (value, owner) => {
       found.onGraph?.(value, owner);
-      for (const listener of listeners) listener.onGraph?.(value, owner);
+      untrack(() => {
+        for (const listener of listeners) listener.onGraph?.(value, owner);
+      });
     };
     slot.onUpdate = () => {
       found.onUpdate?.();
-      for (const listener of listeners) listener.onUpdate?.();
+      untrack(() => {
+        for (const listener of listeners) listener.onUpdate?.();
+      });
     };
   }
 
